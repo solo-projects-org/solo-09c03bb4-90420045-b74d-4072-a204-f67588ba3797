@@ -1,0 +1,14 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      RAIN_DB_PATH: /data/rain.db
+      # RAIN_MAX_RANGE_DAYS: "3662"   # 单次查询范围上限（天）
+    volumes:
+      - rain-data:/data
+    restart: unless-stopped
+
+volumes:
+  rain-data:
