@@ -52,8 +52,9 @@ class DailyRangeOut(BaseModel):
 
 class RevisionInfo(BaseModel):
     revision: int
-    days_reported: int
+    days_reported: int = Field(description="已报天数（报过 0 的日也计入）")
     complete: bool
+    missing_days: list[int] = Field(description="该修订尚未报过的模式日号")
     created_at: str
     updated_at: str
 
@@ -62,3 +63,16 @@ class MonthInfoOut(BaseModel):
     year: int
     month: int
     revisions: list[RevisionInfo]
+
+
+class CompactionStatus(BaseModel):
+    revisions_total: int
+    legacy_revisions_pending: int = Field(description="尚未整理的旧修订数")
+    zero_detail_rows_remaining: int = Field(description="仍占明细行的 0 值天数（整理后应为 0）")
+    batch_limit: int = Field(description="单次整理的旧修订处理上限")
+
+
+class CompactionResult(BaseModel):
+    processed: int = Field(description="本轮整理的旧修订数")
+    remaining: int = Field(description="整理后仍未处理的旧修订数")
+    limit: int

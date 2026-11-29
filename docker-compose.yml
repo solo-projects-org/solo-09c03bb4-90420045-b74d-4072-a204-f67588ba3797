@@ -5,6 +5,12 @@ services:
       - "8000:8000"
     environment:
       RAIN_DB_PATH: /data/rain.db
+      # 单次整理写事务最多处理的旧修订数（默认 50）
+      # RAIN_COMPACT_BATCH_REVISIONS: "50"
+      # 后台整理轮次间隔（秒，默认 1.0）；设 0 可连续推进
+      # RAIN_COMPACT_INTERVAL_S: "1.0"
+      # 设 0 关闭启动时的自动整理，改用维护接口手动推进
+      # RAIN_AUTO_COMPACT: "0"
       # RAIN_MAX_RANGE_DAYS: "3662"   # 单次查询范围上限（天）
     volumes:
       - rain-data:/data

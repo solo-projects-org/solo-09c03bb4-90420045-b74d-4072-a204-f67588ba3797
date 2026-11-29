@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from contextlib import asynccontextmanager
 from datetime import date, timedelta
 
 from fastapi import FastAPI, HTTPException, Path, Query
@@ -10,6 +11,8 @@ from . import db, interp
 from .schemas import (
     BatchIn,
     BatchResult,
+    CompactionResult,
+    CompactionStatus,
     DailyRangeOut,
     DayOut,
     MonthInfoOut,
@@ -18,12 +21,25 @@ from .schemas import (
 
 MAX_RANGE_DAYS = int(os.environ.get("RAIN_MAX_RANGE_DAYS", "3662"))  # 约 10 年
 
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # 启动后自动整理旧库零值明细；每轮单独写事务、逐批推进，可随时重启续做
+    db.start_background_compaction()
+    try:
+        yield
+    finally:
+        db.stop_background_compaction()
+
+
 app = FastAPI(
     title="模式降水供数服务",
-    version="1.0.0",
+    version="1.1.0",
+    lifespan=lifespan,
     description=(
         "接收固定 30 天模式月的整毫米日雨量（按年月与修订号存档，可分批补齐），"
         "按公历日界在月内的位置对累计雨量做线性插值，输出公历整毫米日量。"
+        "报过的 0 值日只记在修订位图里，不占逐日明细行。"
     ),
 )
 
@@ -70,6 +86,21 @@ def submit_batch(
                 "conflicts": exc.conflicts,
             },
         ) from exc
+
+
+@app.get("/api/v1/maintenance/compaction", response_model=CompactionStatus)
+def compaction_status() -> dict:
+    """查看旧库整理进度与残留零值明细行数。"""
+    return db.compaction_status()
+
+
+@app.post("/api/v1/maintenance/compaction", response_model=CompactionResult)
+def compaction_run(
+    limit: int | None = Query(
+        None, ge=1, description="本轮最多整理的旧修订数；缺省取 RAIN_COMPACT_BATCH_REVISIONS"),
+) -> dict:
+    """手动执行一轮增量整理（单事务内最多处理 limit 个旧修订）。"""
+    return db.compact_legacy_revisions(limit)
 
 
 @app.get("/api/v1/months/{year}/{month}", response_model=MonthInfoOut)
